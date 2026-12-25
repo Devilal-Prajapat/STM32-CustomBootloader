@@ -1,3 +1,26 @@
 STM32L073_Application/Debug/*
 STM32L073_Bootloader/Debug/*
 *.obj
+
+# STM32G070RB CubeIDE build and temporary files
+STM32G070RB_Bootloader/Debug/
+STM32G070RB_Bootloader/Release/
+STM32G070RB_Bootloader/build/
+STM32G070RB_Bootloader/.metadata/
+STM32G070RB_Bootloader/.settings/
+STM32G070RB_Bootloader/.venv/
+STM32G070RB_Bootloader/**/*.o
+STM32G070RB_Bootloader/**/*.d
+STM32G070RB_Bootloader/**/*.elf
+STM32G070RB_Bootloader/**/*.hex
+STM32G070RB_Bootloader/**/*.map
+STM32G070RB_Bootloader/**/*.list
+STM32G070RB_Bootloader/**/*.cyclo
+STM32G070RB_Bootloader/**/*.su
+STM32G070RB_Bootloader/**/*.bin
+STM32G070RB_Bootloader/**/*.fwpkg
+STM32G070RB_Bootloader/**/__pycache__/
+STM32G070RB_Bootloader/**/*.pyc
+STM32G070RB_Bootloader/**/*.log
+STM32G070RB_Bootloader/**/*.tmp
+STM32G070RB_Bootloader/**/*.bak
