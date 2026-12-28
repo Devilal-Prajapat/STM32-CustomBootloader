@@ -11,12 +11,12 @@
 #define FLASH_PAGE_SIZE              2048UL
 
 #define BOOTLOADER_BASE              0x08000000UL
-#define BOOTLOADER_SIZE              (12UL * 1024UL)
+#define BOOTLOADER_SIZE              (24UL * 1024UL)
 
-#define SLOT_A_BASE                  0x08003000UL
-#define SLOT_B_BASE                  0x08010800UL
-#define SLOT_SIZE                    (54UL * 1024UL)
-#define SLOT_PAGE_COUNT              27U
+#define SLOT_A_BASE                  0x08006000UL
+#define SLOT_B_BASE                  0x08012000UL
+#define SLOT_SIZE                    (48UL * 1024UL)
+#define SLOT_PAGE_COUNT              24U
 
 #define SCRATCH_BASE                 0x0801E000UL
 #define JOURNAL_BASE                 0x0801E800UL
@@ -54,11 +54,11 @@ BOOT_STATIC_ASSERT((FLASH_PAGE_SIZE == 2048UL), flash_page_size_mismatch);
 BOOT_STATIC_ASSERT(((FLASH_TOTAL_SIZE / FLASH_PAGE_SIZE) == 64UL), flash_page_count_mismatch);
 
 BOOT_STATIC_ASSERT(((BOOTLOADER_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), bootloader_not_page_aligned);
-BOOT_STATIC_ASSERT((BOOTLOADER_SIZE == 12UL * 1024UL), bootloader_size_mismatch);
+BOOT_STATIC_ASSERT((BOOTLOADER_SIZE == 24UL * 1024UL), bootloader_size_mismatch);
 BOOT_STATIC_ASSERT(((SLOT_A_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), slot_a_not_page_aligned);
 BOOT_STATIC_ASSERT(((SLOT_A_BASE & 0x1FFUL) == 0UL), slot_a_not_header_aligned);
 BOOT_STATIC_ASSERT(((SLOT_B_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), slot_b_not_page_aligned);
-BOOT_STATIC_ASSERT((SLOT_SIZE == 54UL * 1024UL), slot_size_mismatch);
+BOOT_STATIC_ASSERT((SLOT_SIZE == 48UL * 1024UL), slot_size_mismatch);
 BOOT_STATIC_ASSERT((SLOT_PAGE_COUNT == (SLOT_SIZE / FLASH_PAGE_SIZE)), slot_page_count_mismatch);
 
 BOOT_STATIC_ASSERT((SLOT_A_BASE == BOOTLOADER_BASE + BOOTLOADER_SIZE), slot_a_not_after_bootloader);
@@ -71,7 +71,7 @@ BOOT_STATIC_ASSERT((DEVICE_CONFIG_BASE + FLASH_PAGE_SIZE == BOOT_FLASH_END), fla
 
 BOOT_STATIC_ASSERT((IMAGE_HEADER_SIZE == 512UL), header_size_mismatch);
 BOOT_STATIC_ASSERT((APP_OFFSET_IN_SLOT == IMAGE_HEADER_SIZE), app_offset_mismatch);
-BOOT_STATIC_ASSERT((APP_MAX_SIZE == 48UL * 1024UL), app_max_size_mismatch);
+BOOT_STATIC_ASSERT((APP_MAX_SIZE == (48UL * 1024UL - IMAGE_HEADER_SIZE)), app_max_size_mismatch);
 BOOT_STATIC_ASSERT((SLOT_SIZE >= (IMAGE_HEADER_SIZE + APP_MAX_SIZE)), slot_too_small);
 BOOT_STATIC_ASSERT(((SLOT_A_APP_BASE & 0x7UL) == 0UL), slot_a_app_not_doubleword_aligned);
 BOOT_STATIC_ASSERT(((SLOT_B_APP_STAGING_BASE & 0x7UL) == 0UL), slot_b_app_not_doubleword_aligned);

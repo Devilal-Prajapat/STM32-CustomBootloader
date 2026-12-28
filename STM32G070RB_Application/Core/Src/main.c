@@ -133,7 +133,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  SCB->VTOR = 0x08003200UL;
+  SCB->VTOR = 0x08006200UL;
   __DSB();
   __ISB();
   __enable_irq();
@@ -162,7 +162,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   uint32_t last_blink = HAL_GetTick();
   App_Log("[APP] Application started");
-  App_Log("[APP] VTOR=0x08003200");
+  App_Log("[APP] VTOR=0x08006200");
   App_LogFirmwareVersion();
   App_Log("[APP] LED PA5 toggle loop starting");
   /* USER CODE END 2 */

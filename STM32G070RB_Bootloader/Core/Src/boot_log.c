@@ -11,12 +11,12 @@ static const char *boot_log_prefix(boot_log_level_t level)
 {
     switch (level) {
         case BOOT_LOG_WARN:
-            return "[WARN] ";
+            return "[BL W] ";
         case BOOT_LOG_ERROR:
-            return "[ERROR] ";
+            return "[BL E] ";
         case BOOT_LOG_INFO:
         default:
-            return "[INFO] ";
+            return "[BL I] ";
     }
 }
 

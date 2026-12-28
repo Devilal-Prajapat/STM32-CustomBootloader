@@ -1,0 +1,130 @@
+#include "boot_sha256.h"
+
+#include <string.h>
+
+static uint32_t rotr32(uint32_t value, uint32_t bits)
+{
+    return (value >> bits) | (value << (32U - bits));
+}
+
+static uint32_t read_be32(const uint8_t *bytes)
+{
+    return ((uint32_t)bytes[0] << 24U) |
+           ((uint32_t)bytes[1] << 16U) |
+           ((uint32_t)bytes[2] << 8U) |
+           (uint32_t)bytes[3];
+}
+
+static void write_be32(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)(value >> 24U);
+    bytes[1] = (uint8_t)(value >> 16U);
+    bytes[2] = (uint8_t)(value >> 8U);
+    bytes[3] = (uint8_t)value;
+}
+
+static void transform(boot_sha256_ctx_t *ctx, const uint8_t block[64])
+{
+    static const uint32_t k[64] = {
+        0x428A2F98UL,0x71374491UL,0xB5C0FBCFUL,0xE9B5DBA5UL,
+        0x3956C25BUL,0x59F111F1UL,0x923F82A4UL,0xAB1C5ED5UL,
+        0xD807AA98UL,0x12835B01UL,0x243185BEUL,0x550C7DC3UL,
+        0x72BE5D74UL,0x80DEB1FEUL,0x9BDC06A7UL,0xC19BF174UL,
+        0xE49B69C1UL,0xEFBE4786UL,0x0FC19DC6UL,0x240CA1CCUL,
+        0x2DE92C6FUL,0x4A7484AAUL,0x5CB0A9DCUL,0x76F988DAUL,
+        0x983E5152UL,0xA831C66DUL,0xB00327C8UL,0xBF597FC7UL,
+        0xC6E00BF3UL,0xD5A79147UL,0x06CA6351UL,0x14292967UL,
+        0x27B70A85UL,0x2E1B2138UL,0x4D2C6DFCUL,0x53380D13UL,
+        0x650A7354UL,0x766A0ABBUL,0x81C2C92EUL,0x92722C85UL,
+        0xA2BFE8A1UL,0xA81A664BUL,0xC24B8B70UL,0xC76C51A3UL,
+        0xD192E819UL,0xD6990624UL,0xF40E3585UL,0x106AA070UL,
+        0x19A4C116UL,0x1E376C08UL,0x2748774CUL,0x34B0BCB5UL,
+        0x391C0CB3UL,0x4ED8AA4AUL,0x5B9CCA4FUL,0x682E6FF3UL,
+        0x748F82EEUL,0x78A5636FUL,0x84C87814UL,0x8CC70208UL,
+        0x90BEFFFAUL,0xA4506CEBUL,0xBEF9A3F7UL,0xC67178F2UL
+    };
+    uint32_t w[64];
+    uint32_t a,b,c,d,e,f,g,h;
+    size_t i;
+
+    for (i = 0U; i < 16U; ++i) {
+        w[i] = read_be32(block + i * 4U);
+    }
+    for (i = 16U; i < 64U; ++i) {
+        uint32_t s0 = rotr32(w[i-15U],7U) ^ rotr32(w[i-15U],18U) ^ (w[i-15U] >> 3U);
+        uint32_t s1 = rotr32(w[i-2U],17U) ^ rotr32(w[i-2U],19U) ^ (w[i-2U] >> 10U);
+        w[i] = w[i-16U] + s0 + w[i-7U] + s1;
+    }
+
+    a=ctx->state[0]; b=ctx->state[1]; c=ctx->state[2]; d=ctx->state[3];
+    e=ctx->state[4]; f=ctx->state[5]; g=ctx->state[6]; h=ctx->state[7];
+
+    for (i = 0U; i < 64U; ++i) {
+        uint32_t s1 = rotr32(e,6U) ^ rotr32(e,11U) ^ rotr32(e,25U);
+        uint32_t ch = (e & f) ^ ((~e) & g);
+        uint32_t t1 = h + s1 + ch + k[i] + w[i];
+        uint32_t s0 = rotr32(a,2U) ^ rotr32(a,13U) ^ rotr32(a,22U);
+        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t t2 = s0 + maj;
+
+        h=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
+    }
+
+    ctx->state[0]+=a; ctx->state[1]+=b; ctx->state[2]+=c; ctx->state[3]+=d;
+    ctx->state[4]+=e; ctx->state[5]+=f; ctx->state[6]+=g; ctx->state[7]+=h;
+}
+
+void boot_sha256_init(boot_sha256_ctx_t *ctx)
+{
+    if (ctx == NULL) return;
+    ctx->state[0]=0x6A09E667UL; ctx->state[1]=0xBB67AE85UL;
+    ctx->state[2]=0x3C6EF372UL; ctx->state[3]=0xA54FF53AUL;
+    ctx->state[4]=0x510E527FUL; ctx->state[5]=0x9B05688CUL;
+    ctx->state[6]=0x1F83D9ABUL; ctx->state[7]=0x5BE0CD19UL;
+    ctx->bit_length=0U;
+    ctx->block_length=0U;
+}
+
+void boot_sha256_update(boot_sha256_ctx_t *ctx, const uint8_t *data, size_t length)
+{
+    size_t i;
+    if (ctx == NULL || data == NULL) return;
+    ctx->bit_length += (uint64_t)length * 8U;
+    for (i=0U; i<length; ++i) {
+        ctx->block[ctx->block_length++] = data[i];
+        if (ctx->block_length == 64U) {
+            transform(ctx, ctx->block);
+            ctx->block_length=0U;
+        }
+    }
+}
+
+void boot_sha256_final(boot_sha256_ctx_t *ctx, uint8_t digest[32])
+{
+    size_t i;
+    uint64_t bit_length;
+    if (ctx == NULL || digest == NULL) return;
+
+    i=ctx->block_length;
+    ctx->block[i++]=0x80U;
+    if (i>56U) {
+        while (i<64U) ctx->block[i++]=0U;
+        transform(ctx,ctx->block);
+        i=0U;
+    }
+    while (i<56U) ctx->block[i++]=0U;
+
+    bit_length=ctx->bit_length;
+    for (i=0U;i<8U;++i) ctx->block[63U-i]=(uint8_t)(bit_length>>(i*8U));
+    transform(ctx,ctx->block);
+
+    for (i=0U;i<8U;++i) write_be32(digest+i*4U,ctx->state[i]);
+}
+
+void boot_sha256(const uint8_t *data, size_t length, uint8_t digest[32])
+{
+    boot_sha256_ctx_t ctx;
+    boot_sha256_init(&ctx);
+    if (data != NULL) boot_sha256_update(&ctx,data,length);
+    boot_sha256_final(&ctx,digest);
+}

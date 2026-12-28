@@ -81,6 +81,9 @@ static void boot_jump_log_image_status(boot_image_status_t status)
         case BOOT_IMAGE_ERR_VECTOR_TABLE:
             boot_log_write(BOOT_LOG_ERROR, "Slot A validation: invalid vector table");
             break;
+        case BOOT_IMAGE_ERR_SIGNATURE:
+            boot_log_write(BOOT_LOG_ERROR, "Slot A validation: P-256 signature or key ID invalid");
+            break;
         case BOOT_IMAGE_OK:
         default:
             boot_log_write(BOOT_LOG_ERROR, "Slot A validation: unknown failure");
@@ -97,6 +100,11 @@ boot_jump_status_t boot_jump_to_slot_a(void)
     uint32_t image_size;
 
     boot_log_write(BOOT_LOG_INFO, "Validating Slot A image");
+    boot_log_hex32(BOOT_LOG_INFO, "Slot A magic/version: ",
+                   boot_jump_read_u32(SLOT_A_BASE));
+    boot_log_hex32(BOOT_LOG_INFO, "Slot A header version: ",
+                   (uint32_t)*(const volatile uint16_t *)(uintptr_t)
+                   (SLOT_A_BASE + 4U));
 
     image_status = boot_image_validate_slot(SLOT_A_BASE);
     if (image_status != BOOT_IMAGE_OK) {

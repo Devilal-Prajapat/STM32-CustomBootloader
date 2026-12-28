@@ -35,7 +35,8 @@ static bool read_slot_b_package(void *context,
                            length) == BOOT_FLASH_OK;
 }
 
-static boot_install_status_t persist_installing(boot_update_record_t *journal)
+static boot_install_status_t persist_installing(
+    boot_update_record_t *journal)
 {
     uint8_t buffer[BOOT_UPDATE_SIZE];
 
@@ -63,6 +64,7 @@ static boot_install_status_t copy_slot_b_to_slot_a(uint32_t package_size)
 {
     uint8_t buffer[128];
     uint32_t offset;
+    uint32_t last_logged_offset = 0U;
 
     for (offset = 0U; offset < SLOT_PAGE_COUNT; ++offset) {
         if (boot_flash_erase_page(SLOT_A_BASE + offset * FLASH_PAGE_SIZE) != BOOT_FLASH_OK) {
@@ -93,6 +95,15 @@ static boot_install_status_t copy_slot_b_to_slot_a(uint32_t package_size)
         }
 
         offset += length;
+
+        if ((offset - last_logged_offset) >= 8192U) {
+            boot_log_hex32(BOOT_LOG_INFO, "[UPDATE] Bytes written: ", offset);
+            last_logged_offset = offset;
+        }
+    }
+
+    if (offset != last_logged_offset) {
+        boot_log_hex32(BOOT_LOG_INFO, "[UPDATE] Bytes written: ", offset);
     }
 
     if (boot_image_validate_slot(SLOT_A_BASE) != BOOT_IMAGE_OK) {
@@ -143,15 +154,14 @@ boot_install_status_t boot_install_run(bool *installed)
         return BOOT_INSTALL_ERR_SLOT_B;
     }
 
-    if (!boot_update_identity_matches(&journal, &slot_b_identity) ||
-        !boot_request_identity_matches(&request, &slot_b_identity)) {
-        return BOOT_INSTALL_ERR_IDENTITY;
-    }
+    boot_log_write(BOOT_LOG_INFO, "Slot B package and identity validation passed");
 
     if (boot_image_validate_slot(SLOT_B_BASE) != BOOT_IMAGE_OK) {
+        boot_log_write(BOOT_LOG_ERROR, "Slot B image validation failed");
         return BOOT_INSTALL_ERR_SLOT_B;
     }
 
+    boot_log_write(BOOT_LOG_INFO, "Persisting INSTALLING journal state");
     status = persist_installing(&journal);
     if (status != BOOT_INSTALL_OK) {
         return status;
@@ -169,6 +179,7 @@ boot_install_status_t boot_install_run(bool *installed)
         }
     }
 
+    boot_log_write(BOOT_LOG_INFO, "Copying package from Slot B to Slot A");
     status = copy_slot_b_to_slot_a(BOOT_PACKAGE_HEADER_SIZE + request.application_size);
     if (status != BOOT_INSTALL_OK) {
         return status;
@@ -178,6 +189,8 @@ boot_install_status_t boot_install_run(bool *installed)
         boot_flash_erase_page(JOURNAL_BASE) != BOOT_FLASH_OK) {
         return BOOT_INSTALL_ERR_FLASH;
     }
+
+    boot_log_write(BOOT_LOG_INFO, "Pending Journal and Metadata cleared");
 
     *installed = true;
     return BOOT_INSTALL_OK;

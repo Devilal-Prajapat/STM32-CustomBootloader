@@ -1,5 +1,6 @@
 #include "boot_image.h"
 
+#include "boot_auth.h"
 #include "boot_config.h"
 #include "boot_package.h"
 
@@ -34,6 +35,7 @@ static boot_image_status_t map_package_status(boot_package_status_t status)
         case BOOT_PACKAGE_ERR_HEADER_CRC:
             return BOOT_IMAGE_ERR_HEADER_CRC;
         case BOOT_PACKAGE_ERR_APPLICATION_CRC:
+        case BOOT_PACKAGE_ERR_PAYLOAD_SHA256:
             return BOOT_IMAGE_ERR_IMAGE_CRC;
         case BOOT_PACKAGE_ERR_READER:
         default:
@@ -107,6 +109,10 @@ boot_image_status_t boot_image_validate_buffer(const uint8_t *image, size_t leng
         return map_package_status(package_status);
     }
 
+    if (boot_auth_verify(&identity) != BOOT_AUTH_OK) {
+        return BOOT_IMAGE_ERR_SIGNATURE;
+    }
+
     return validate_application_vectors(image + BOOT_PACKAGE_HEADER_SIZE,
                                          identity.application_size);
 }
@@ -134,6 +140,10 @@ boot_image_status_t boot_image_validate_slot(uint32_t slot_base)
     package_status = boot_package_validate(&reader, &identity);
     if (package_status != BOOT_PACKAGE_OK) {
         return map_package_status(package_status);
+    }
+
+    if (boot_auth_verify(&identity) != BOOT_AUTH_OK) {
+        return BOOT_IMAGE_ERR_SIGNATURE;
     }
 
     return validate_application_vectors(slot + BOOT_PACKAGE_HEADER_SIZE,

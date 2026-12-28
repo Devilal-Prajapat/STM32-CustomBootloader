@@ -125,6 +125,22 @@ int main(void)
     }
   }
 
+  {
+    boot_jump_status_t jump_status = boot_jump_to_slot_a();
+    if (jump_status != BOOT_JUMP_OK) {
+      if ((jump_status == BOOT_JUMP_ERR_IMAGE_VALIDATION) ||
+          (jump_status == BOOT_JUMP_ERR_INVALID_VECTOR)) {
+        boot_log_write(BOOT_LOG_ERROR, "Slot A image rejected");
+        boot_log_write(BOOT_LOG_WARN, "Staying in bootloader recovery mode");
+      } else {
+        boot_log_write(BOOT_LOG_ERROR, "Application jump failed");
+      }
+      __disable_irq();
+      while (1) {
+      }
+    }
+  }
+
   /* USER CODE END 2 */
 
   /* Infinite loop */

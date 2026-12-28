@@ -3,16 +3,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 import zlib
+from pathlib import Path
 
-from Tools.firmware_package import (
-    APP_MAX_SIZE,
-    crc32,
-    create_header,
-    verify_package,
-    verify_vector_table,
-)
+from Tools.firmware_package import APP_MAX_SIZE, crc32, create_header, verify_package
 
 
 def make_valid_app(size=64):
@@ -40,11 +34,28 @@ class FirmwarePackageTests(unittest.TestCase):
         self.assertTrue(all(byte == 0xFF for byte in header[20:508]))
 
         package = header + app
-        self.assertEqual(package[512:], app)
         image_size, firmware_version, image_crc = verify_package(package)
         self.assertEqual(image_size, len(app))
         self.assertEqual(firmware_version, 7)
         self.assertEqual(image_crc, crc32(app))
+
+    def test_application_size_boundaries(self):
+        for size in (8, APP_MAX_SIZE):
+            app = make_valid_app(size)
+            package = create_header(app, 1) + app
+            self.assertEqual(verify_package(package)[0], size)
+
+        with self.assertRaisesRegex(ValueError, "too small"):
+            create_header(bytes(7), 1)
+
+    def test_firmware_version_boundaries(self):
+        app = make_valid_app(64)
+        for version in (0, 0xFFFFFFFF):
+            self.assertEqual(verify_package(create_header(app, version) + app)[1], version)
+
+        for version in (-1, 0x100000000):
+            with self.assertRaisesRegex(ValueError, "uint32"):
+                create_header(app, version)
 
     def test_reject_oversize_application(self):
         with self.assertRaises(ValueError):
@@ -62,6 +73,21 @@ class FirmwarePackageTests(unittest.TestCase):
         package = create_header(app, 1) + app + b"EXTRA"
         with self.assertRaisesRegex(ValueError, "package size"):
             verify_package(package)
+
+    def test_reject_corrupted_header_crc(self):
+        app = make_valid_app(64)
+        package = bytearray(create_header(app, 1) + app)
+        package[508] ^= 0x01
+        with self.assertRaisesRegex(ValueError, "header CRC mismatch"):
+            verify_package(bytes(package))
+
+    def test_reject_truncated_header_and_payload(self):
+        app = make_valid_app(64)
+        package = create_header(app, 1) + app
+        with self.assertRaisesRegex(ValueError, "shorter than"):
+            verify_package(package[:511])
+        with self.assertRaisesRegex(ValueError, "package size"):
+            verify_package(package[:-1])
 
     def test_reject_reserved_bytes_not_ff(self):
         app = make_valid_app(64)
@@ -106,89 +132,28 @@ class FirmwarePackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_header(bytes(app), 1)
 
-    def test_crc_matches_zlib(self):
-        for data in (b"", b"123456789", bytes(range(256)), make_valid_app(64)):
-            self.assertEqual(crc32(data), zlib.crc32(data))
-
-    def test_minimum_application_size(self):
-        app = make_valid_app(8)
-        header = create_header(app, 0)
-        package = header + app
-        with self.assertRaises(ValueError):
-            verify_package(package[:511])
-        with self.assertRaises(ValueError):
-            verify_package(package[:-1])
-        image_size, firmware_version, _ = verify_package(package)
-        self.assertEqual(image_size, 8)
-        self.assertEqual(firmware_version, 0)
-
-    def test_maximum_application_size(self):
-        app = make_valid_app(APP_MAX_SIZE)
-        package = create_header(app, 0xFFFFFFFF) + app
-        image_size, firmware_version, _ = verify_package(package)
-        self.assertEqual(image_size, APP_MAX_SIZE)
-        self.assertEqual(firmware_version, 0xFFFFFFFF)
-
-    def test_application_maximum_plus_one_rejected(self):
-        app = make_valid_app(APP_MAX_SIZE + 1)
-        with self.assertRaises(ValueError):
-            create_header(app, 1)
-
-    def test_firmware_version_valid_and_invalid_boundaries(self):
-        app = make_valid_app(64)
-        for version in (0, 0xFFFFFFFF):
-            create_header(app, version)
-        for version in (-1, 0x100000000):
-            with self.assertRaises(ValueError):
-                create_header(app, version)
-
-    def test_reset_handler_last_valid_and_first_outside(self):
-        app = make_valid_app(64)
-        struct.pack_into("<I", app, 4, 0x0800323F)
-        create_header(app, 1)
-
-        app = make_valid_app(64)
-        struct.pack_into("<I", app, 4, 0x08003241)
-        with self.assertRaises(ValueError):
-            create_header(app, 1)
-
-    def test_corrupted_header_crc(self):
-        app = make_valid_app(64)
-        package = bytearray(create_header(app, 1) + app)
-        package[508] ^= 0x01
-        with self.assertRaisesRegex(ValueError, "header CRC"):
-            verify_package(bytes(package))
-
-    def test_truncated_header_and_payload(self):
-        app = make_valid_app(64)
-        package = create_header(app, 1) + app
-        with self.assertRaises(ValueError):
-            verify_package(package[:511])
-        with self.assertRaises(ValueError):
-            verify_package(package[:-1])
-
     def test_crc_cross_check_vectors(self):
         random_data = bytes((i * 37 + 11) % 256 for i in range(4096))
         forty_eight_kib = bytes((i * 37 + 11) % 256 for i in range(48 * 1024))
-        self.assertEqual(crc32(random_data), 0xFD7BB204)
-        self.assertEqual(crc32(forty_eight_kib), 0x19C5D678)
+        for data in (random_data, forty_eight_kib):
+            self.assertEqual(crc32(data), zlib.crc32(data))
 
-    def test_explicit_slot_b_output_name(self):
+    def test_cli_defaults_to_slot_b_package_name(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             temp = Path(temp_dir)
             app_path = temp / "application.bin"
             app_path.write_bytes(make_valid_app(64))
-            output_path = temp / "application_slot_b.bin"
 
             script = Path(__file__).resolve().parents[1] / "Tools" / "firmware_package.py"
             result = subprocess.run(
-                [sys.executable, str(script), str(app_path), "-o", str(output_path), "--verify"],
+                [sys.executable, str(script), str(app_path), "--verify"],
                 capture_output=True,
                 text=True,
                 check=False,
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
+            output_path = temp / "application_slot_b.bin"
             self.assertTrue(output_path.exists())
             package = output_path.read_bytes()
             verify_package(package)

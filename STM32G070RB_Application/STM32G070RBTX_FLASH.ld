@@ -44,7 +44,7 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 MEMORY
 {
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 36K
-  FLASH    (rx)    : ORIGIN = 0x08003200,   LENGTH = 48K
+  FLASH    (rx)    : ORIGIN = 0x08006200,   LENGTH = 48640
 }
 
 /* Sections */
