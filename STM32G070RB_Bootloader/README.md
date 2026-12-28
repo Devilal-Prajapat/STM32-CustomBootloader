@@ -174,6 +174,31 @@ Release/BL_STMG070.map
 
 Exact generated products are controlled by the STM32CubeIDE post-build and converter configuration.
 
+### Command-line build with STM32CubeIDE make tools
+
+On Windows, build the Release configuration from the repository root with the make executable packaged by STM32CubeIDE:
+
+```powershell
+Set-Location "F:\workspace\stm_ws\STM32-CustomBootloader\STM32G070RB_Bootloader"
+$make = Get-ChildItem "C:\ST\STM32CubeIDE_1.16.1\STM32CubeIDE\plugins" -Filter make.exe -Recurse |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+& $make -C Release clean all
+```
+
+For a shorter build after the generated Release makefiles are already populated:
+
+```powershell
+& $make -C Release all
+```
+
+The build should generate `Release/BL_STMG070.elf`, `Release/BL_STMG070.map`, and `Release/BL_STMG070.list`. The successful current build reports approximately:
+
+```text
+text    data     bss     dec     hex filename
+9968       0    1748   11716    2dc4 BL_STMG070.elf
+```
+
 ### Generate a firmware package
 
 Run from the directory containing `Tools/firmware_package.py`:
