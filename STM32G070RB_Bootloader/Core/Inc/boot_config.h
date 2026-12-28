@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "boot_package.h"
+
 #define BOOT_FLASH_BASE              0x08000000UL
 #define FLASH_BASE_ADDR              BOOT_FLASH_BASE
 #define FLASH_TOTAL_SIZE             (128UL * 1024UL)
@@ -23,9 +25,9 @@
 #define METADATA_BASE                0x0801F000UL
 #define DEVICE_CONFIG_BASE           0x0801F800UL
 
-#define IMAGE_HEADER_SIZE            512UL
+#define IMAGE_HEADER_SIZE            BOOT_PACKAGE_HEADER_SIZE
 #define APP_OFFSET_IN_SLOT           IMAGE_HEADER_SIZE
-#define APP_MAX_SIZE                 (48UL * 1024UL)
+#define APP_MAX_SIZE                 BOOT_PACKAGE_MAX_APPLICATION_SIZE
 
 #define SLOT_A_APP_BASE              (SLOT_A_BASE + APP_OFFSET_IN_SLOT)
 #define SLOT_B_APP_STAGING_BASE      (SLOT_B_BASE + APP_OFFSET_IN_SLOT)
@@ -37,11 +39,7 @@
 #define BOOT_FLASH_END               (BOOT_FLASH_BASE + FLASH_TOTAL_SIZE)
 #define BOOT_FLASH_PROGRAM_ALIGNMENT 8UL
 
-#define BOOT_IMAGE_MAGIC0            'F'
-#define BOOT_IMAGE_MAGIC1            'W'
-#define BOOT_IMAGE_MAGIC2            'M'
-#define BOOT_IMAGE_MAGIC3            'G'
-#define BOOT_IMAGE_HEADER_VERSION    1U
+#define BOOT_IMAGE_HEADER_VERSION    BOOT_PACKAGE_HEADER_VERSION
 
 #ifndef BOOT_STATIC_ASSERT
 # if defined(__cplusplus)
@@ -56,7 +54,6 @@
 BOOT_STATIC_ASSERT((FLASH_TOTAL_SIZE == 128UL * 1024UL), flash_total_size_mismatch);
 BOOT_STATIC_ASSERT((FLASH_PAGE_SIZE == 2048UL), flash_page_size_mismatch);
 BOOT_STATIC_ASSERT(((FLASH_TOTAL_SIZE / FLASH_PAGE_SIZE) == 64UL), flash_page_count_mismatch);
-
 BOOT_STATIC_ASSERT(((BOOTLOADER_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), bootloader_not_page_aligned);
 BOOT_STATIC_ASSERT((BOOTLOADER_SIZE == 12UL * 1024UL), bootloader_size_mismatch);
 BOOT_STATIC_ASSERT(((SLOT_A_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), slot_a_not_page_aligned);
@@ -64,7 +61,6 @@ BOOT_STATIC_ASSERT(((SLOT_A_BASE & 0x1FFUL) == 0UL), slot_a_not_header_aligned);
 BOOT_STATIC_ASSERT(((SLOT_B_BASE & (FLASH_PAGE_SIZE - 1UL)) == 0UL), slot_b_not_page_aligned);
 BOOT_STATIC_ASSERT((SLOT_SIZE == 54UL * 1024UL), slot_size_mismatch);
 BOOT_STATIC_ASSERT((SLOT_PAGE_COUNT == (SLOT_SIZE / FLASH_PAGE_SIZE)), slot_page_count_mismatch);
-
 BOOT_STATIC_ASSERT((SLOT_A_BASE == BOOTLOADER_BASE + BOOTLOADER_SIZE), slot_a_not_after_bootloader);
 BOOT_STATIC_ASSERT((SLOT_B_BASE == SLOT_A_BASE + SLOT_SIZE), slot_b_layout_mismatch);
 BOOT_STATIC_ASSERT((SCRATCH_BASE == SLOT_B_BASE + SLOT_SIZE), scratch_layout_mismatch);
@@ -72,7 +68,6 @@ BOOT_STATIC_ASSERT((JOURNAL_BASE == SCRATCH_BASE + FLASH_PAGE_SIZE), journal_lay
 BOOT_STATIC_ASSERT((METADATA_BASE == JOURNAL_BASE + FLASH_PAGE_SIZE), metadata_layout_mismatch);
 BOOT_STATIC_ASSERT((DEVICE_CONFIG_BASE == METADATA_BASE + FLASH_PAGE_SIZE), config_layout_mismatch);
 BOOT_STATIC_ASSERT((DEVICE_CONFIG_BASE + FLASH_PAGE_SIZE == BOOT_FLASH_END), flash_layout_not_full_device);
-
 BOOT_STATIC_ASSERT((IMAGE_HEADER_SIZE == 512UL), header_size_mismatch);
 BOOT_STATIC_ASSERT((APP_OFFSET_IN_SLOT == IMAGE_HEADER_SIZE), app_offset_mismatch);
 BOOT_STATIC_ASSERT((APP_MAX_SIZE == 48UL * 1024UL), app_max_size_mismatch);

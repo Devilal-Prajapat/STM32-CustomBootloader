@@ -1,21 +1,7 @@
 #include "boot_image.h"
 
 #include "boot_config.h"
-#include "boot_crc32.h"
-
-#define BOOT_HEADER_MAGIC_OFFSET       0U
-#define BOOT_HEADER_VERSION_OFFSET     4U
-#define BOOT_HEADER_SIZE_OFFSET        6U
-#define BOOT_IMAGE_SIZE_OFFSET         8U
-#define BOOT_IMAGE_CRC_OFFSET          16U
-#define BOOT_RESERVED_OFFSET           20U
-#define BOOT_HEADER_CRC_OFFSET         508U
-
-static uint16_t read_u16_le(const uint8_t *bytes)
-{
-    return (uint16_t)((uint16_t)bytes[0] |
-                      ((uint16_t)bytes[1] << 8U));
-}
+#include "boot_package.h"
 
 static uint32_t read_u32_le(const uint8_t *bytes)
 {
@@ -25,58 +11,39 @@ static uint32_t read_u32_le(const uint8_t *bytes)
            ((uint32_t)bytes[3] << 24U);
 }
 
-static boot_image_status_t validate_header(const uint8_t *header, uint32_t *image_size)
+static boot_image_status_t map_package_status(boot_package_status_t status)
 {
-    uint16_t header_version;
-    uint16_t header_size;
-    uint32_t size;
-    uint32_t stored_header_crc;
-    uint32_t actual_header_crc;
-    size_t i;
-
-    if (header == NULL) {
-        return BOOT_IMAGE_ERR_NULL;
-    }
-
-    if ((header[0] != BOOT_IMAGE_MAGIC0) ||
-        (header[1] != BOOT_IMAGE_MAGIC1) ||
-        (header[2] != BOOT_IMAGE_MAGIC2) ||
-        (header[3] != BOOT_IMAGE_MAGIC3)) {
-        return BOOT_IMAGE_ERR_MAGIC;
-    }
-
-    header_version = read_u16_le(header + BOOT_HEADER_VERSION_OFFSET);
-    header_size = read_u16_le(header + BOOT_HEADER_SIZE_OFFSET);
-    if (header_version != BOOT_IMAGE_HEADER_VERSION) {
-        return BOOT_IMAGE_ERR_HEADER_VERSION;
-    }
-    if (header_size != IMAGE_HEADER_SIZE) {
-        return BOOT_IMAGE_ERR_HEADER_SIZE;
-    }
-
-    size = read_u32_le(header + BOOT_IMAGE_SIZE_OFFSET);
-    if ((size < 8UL) || (size > APP_MAX_SIZE)) {
-        return BOOT_IMAGE_ERR_IMAGE_SIZE;
-    }
-
-    for (i = BOOT_RESERVED_OFFSET; i < BOOT_HEADER_CRC_OFFSET; ++i) {
-        if (header[i] != 0xFFU) {
+    switch (status) {
+        case BOOT_PACKAGE_OK:
+            return BOOT_IMAGE_OK;
+        case BOOT_PACKAGE_ERR_MAGIC:
+            return BOOT_IMAGE_ERR_MAGIC;
+        case BOOT_PACKAGE_ERR_HEADER_VERSION:
+            return BOOT_IMAGE_ERR_HEADER_VERSION;
+        case BOOT_PACKAGE_ERR_HEADER_SIZE:
+        case BOOT_PACKAGE_ERR_HEADER_TRUNCATED:
+            return BOOT_IMAGE_ERR_HEADER_SIZE;
+        case BOOT_PACKAGE_ERR_APPLICATION_SIZE:
+        case BOOT_PACKAGE_ERR_CAPACITY:
+        case BOOT_PACKAGE_ERR_LENGTH:
+            return BOOT_IMAGE_ERR_IMAGE_SIZE;
+        case BOOT_PACKAGE_ERR_RESERVED:
             return BOOT_IMAGE_ERR_RESERVED;
-        }
+        case BOOT_PACKAGE_ERR_HEADER_CRC:
+            return BOOT_IMAGE_ERR_HEADER_CRC;
+        case BOOT_PACKAGE_ERR_APPLICATION_CRC:
+            return BOOT_IMAGE_ERR_IMAGE_CRC;
+        case BOOT_PACKAGE_ERR_NULL:
+            return BOOT_IMAGE_ERR_NULL;
+        case BOOT_PACKAGE_ERR_READER:
+        default:
+            return BOOT_IMAGE_ERR_IMAGE_SIZE;
     }
-
-    stored_header_crc = read_u32_le(header + BOOT_HEADER_CRC_OFFSET);
-    actual_header_crc = boot_crc32_calculate(header, BOOT_HEADER_CRC_OFFSET);
-    if (stored_header_crc != actual_header_crc) {
-        return BOOT_IMAGE_ERR_HEADER_CRC;
-    }
-
-    *image_size = size;
-    return BOOT_IMAGE_OK;
 }
 
-static boot_image_status_t validate_vector_table(const uint8_t *app,
-                                                  uint32_t image_size)
+static boot_image_status_t validate_application_vectors(const uint8_t *app,
+                                                        uint32_t image_size,
+                                                        uint32_t app_base)
 {
     uint32_t initial_msp;
     uint32_t reset_vector;
@@ -85,7 +52,6 @@ static boot_image_status_t validate_vector_table(const uint8_t *app,
     if (app == NULL) {
         return BOOT_IMAGE_ERR_NULL;
     }
-
     if (image_size < 8UL) {
         return BOOT_IMAGE_ERR_VECTOR_TABLE;
     }
@@ -104,82 +70,70 @@ static boot_image_status_t validate_vector_table(const uint8_t *app,
     }
 
     reset_handler = reset_vector & ~1UL;
-    if ((reset_handler < SLOT_A_APP_BASE) ||
-        ((reset_handler - SLOT_A_APP_BASE) >= image_size)) {
+    if ((reset_handler < app_base) ||
+        ((reset_handler - app_base) >= image_size)) {
         return BOOT_IMAGE_ERR_VECTOR_TABLE;
     }
 
     return BOOT_IMAGE_OK;
 }
 
-static boot_image_status_t validate_application(const uint8_t *header,
-                                                const uint8_t *app,
-                                                uint32_t image_size)
-{
-    uint32_t stored_image_crc;
-    uint32_t actual_image_crc;
-
-    if ((header == NULL) || (app == NULL)) {
-        return BOOT_IMAGE_ERR_NULL;
-    }
-
-    stored_image_crc = read_u32_le(header + BOOT_IMAGE_CRC_OFFSET);
-    actual_image_crc = boot_crc32_calculate(app, (size_t)image_size);
-    if (stored_image_crc != actual_image_crc) {
-        return BOOT_IMAGE_ERR_IMAGE_CRC;
-    }
-
-    return validate_vector_table(app, image_size);
-}
-
 boot_image_status_t boot_image_validate_buffer(const uint8_t *image, size_t length)
 {
-    boot_image_status_t status;
-    uint32_t image_size;
+    boot_package_reader_t reader;
+    boot_package_identity_t identity;
+    boot_package_status_t package_status;
 
     if (image == NULL) {
         return BOOT_IMAGE_ERR_NULL;
     }
 
-    if (length < IMAGE_HEADER_SIZE) {
-        return BOOT_IMAGE_ERR_HEADER_SIZE;
+    package_status = boot_package_reader_init_memory(&reader,
+                                                    image,
+                                                    length,
+                                                    true);
+    if (package_status != BOOT_PACKAGE_OK) {
+        return map_package_status(package_status);
     }
 
-    status = validate_header(image, &image_size);
-    if (status != BOOT_IMAGE_OK) {
-        return status;
+    package_status = boot_package_validate(&reader, &identity);
+    if (package_status != BOOT_PACKAGE_OK) {
+        return map_package_status(package_status);
     }
 
-    if (length != (IMAGE_HEADER_SIZE + (size_t)image_size)) {
-        return BOOT_IMAGE_ERR_IMAGE_SIZE;
-    }
-
-    return validate_application(image, image + IMAGE_HEADER_SIZE, image_size);
+    return validate_application_vectors(image + BOOT_PACKAGE_HEADER_SIZE,
+                                         identity.application_size,
+                                         SLOT_A_APP_BASE);
 }
 
 boot_image_status_t boot_image_validate_slot(uint32_t slot_base)
 {
     const uint8_t *slot;
-    const uint8_t *app;
-    boot_image_status_t status;
-    uint32_t image_size;
+    boot_package_reader_t reader;
+    boot_package_identity_t identity;
+    boot_package_status_t package_status;
 
     if ((slot_base != SLOT_A_BASE) && (slot_base != SLOT_B_BASE)) {
         return BOOT_IMAGE_ERR_ADDRESS;
     }
 
     slot = (const uint8_t *)(uintptr_t)slot_base;
-    status = validate_header(slot, &image_size);
-    if (status != BOOT_IMAGE_OK) {
-        return status;
+    package_status = boot_package_reader_init_memory(&reader,
+                                                    slot,
+                                                    SLOT_SIZE,
+                                                    false);
+    if (package_status != BOOT_PACKAGE_OK) {
+        return map_package_status(package_status);
     }
 
-    if ((uint64_t)IMAGE_HEADER_SIZE + (uint64_t)image_size > SLOT_SIZE) {
-        return BOOT_IMAGE_ERR_IMAGE_SIZE;
+    package_status = boot_package_validate(&reader, &identity);
+    if (package_status != BOOT_PACKAGE_OK) {
+        return map_package_status(package_status);
     }
 
-    app = slot + IMAGE_HEADER_SIZE;
-    return validate_application(slot, app, image_size);
+    return validate_application_vectors(slot + BOOT_PACKAGE_HEADER_SIZE,
+                                         identity.application_size,
+                                         SLOT_A_APP_BASE);
 }
 
 boot_image_status_t boot_image_validate(uint32_t slot_base)

@@ -65,6 +65,10 @@ void Error_Handler(void);
 #define TMS_GPIO_Port GPIOA
 #define TCK_Pin GPIO_PIN_14
 #define TCK_GPIO_Port GPIOA
+#define BOOT_BUTTON_GPIO_Port GPIOC
+#define BOOT_BUTTON_Pin GPIO_PIN_13
+#define BOOT_BUTTON_ACTIVE_LEVEL GPIO_PIN_RESET
+#define BOOT_BUTTON_DEBOUNCE_MS 30U
 
 /* USER CODE BEGIN Private defines */
 

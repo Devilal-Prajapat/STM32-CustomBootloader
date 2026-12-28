@@ -18,8 +18,10 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "boot_button.h"
 #include "boot_jump.h"
 #include "boot_log.h"
+#include "boot_install.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -91,6 +93,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
+  boot_button_init();
   /* USER CODE BEGIN 2 */
   boot_log_write(BOOT_LOG_INFO, "Bootloader startup");
   boot_log_write(BOOT_LOG_INFO, "HAL initialized");
@@ -98,16 +101,24 @@ int main(void)
   boot_log_write(BOOT_LOG_INFO, "GPIO initialized");
   boot_log_write(BOOT_LOG_INFO, "USART2 initialized at 115200 8N1");
 
+  if (boot_button_check_update_request()) {
+    boot_log_write(BOOT_LOG_INFO, "Update mode requested; staying in bootloader");
+    while (1) {
+    }
+  }
+
   {
-    boot_jump_status_t jump_status = boot_jump_to_slot_a();
-    if (jump_status != BOOT_JUMP_OK) {
-      if ((jump_status == BOOT_JUMP_ERR_IMAGE_VALIDATION) ||
-          (jump_status == BOOT_JUMP_ERR_INVALID_VECTOR)) {
-        boot_log_write(BOOT_LOG_ERROR, "Slot A image rejected");
-        boot_log_write(BOOT_LOG_WARN, "Staying in bootloader recovery mode");
-      } else {
-        boot_log_write(BOOT_LOG_ERROR, "Application jump failed");
-      }
+    bool installed = false;
+    boot_install_status_t install_status = boot_install_run(&installed);
+
+    if (install_status == BOOT_INSTALL_OK) {
+      boot_log_write(BOOT_LOG_INFO, installed ?
+                     "Slot B package installed into Slot A" :
+                     "No pending Slot B update");
+    } else if (install_status == BOOT_INSTALL_NO_REQUEST) {
+      boot_log_write(BOOT_LOG_INFO, "No pending Slot B update");
+    } else {
+      boot_log_write(BOOT_LOG_ERROR, "Pending update installation failed");
       __disable_irq();
       while (1) {
       }
