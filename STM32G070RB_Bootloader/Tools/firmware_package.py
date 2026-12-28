@@ -112,7 +112,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate an STM32G070 CRC firmware package")
     parser.add_argument("input", type=Path, help="application .bin file")
     parser.add_argument("-o", "--output", type=Path,
-                        help="output file, preferably .bin (default: <input-stem>_slot.bin)")
+                        help="output file, preferably .bin (default: <input-stem>_slot_b.bin)")
     parser.add_argument("-v", "--firmware-version", type=lambda value: int(value, 0), default=0,
                         help="firmware version uint32 (default: 0)")
     parser.add_argument("--verify", action="store_true", help="verify the generated package")
@@ -129,7 +129,7 @@ def main() -> int:
 
         output = args.output
         if output is None:
-            output = args.input.with_name(args.input.stem + "_slot.bin")
+            output = args.input.with_name("application_slot_b.bin")
         output.write_bytes(package)
 
         image_crc = struct.unpack_from("<I", header, 16)[0]

@@ -250,3 +250,30 @@ Use the exact executable path installed on the host. Do not use a full-chip eras
 5. Persistent journal and deterministic reset recovery.
 6. Rollback and anti-rollback lifecycle.
 7. SHA-256 and digital signature evaluation after the CRC-only stage is complete.
+
+## Shared Flash Module
+
+The reusable STM32G070RB Flash hardware driver is maintained outside the bootloader project at:
+
+```text
+Common/flash/
+├── flash_driver.h
+├── flash_driver.c
+└── README.md
+```
+
+The STM32CubeIDE bootloader links `flash_driver.c` through a repository-relative linked source folder. The shared module is physical hardware access only; project-specific access policy remains outside the generic driver.
+
+For the bootloader, the policy is:
+
+| Region | Access |
+|---|---|
+| Bootloader | Read only |
+| Slot A | Read only |
+| Slot B | Read, erase and program |
+| Scratch | Read only |
+| Journal | Read only |
+| Metadata | Read only |
+| Device configuration | Read only |
+
+This policy is documentation for future integration; no OTA or swap implementation is enabled by the shared module in this task.
