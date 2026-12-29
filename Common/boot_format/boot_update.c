@@ -75,7 +75,9 @@ boot_update_status_t boot_update_set_state(
         return BOOT_UPDATE_ERR_NULL;
     }
     if ((state != BOOT_UPDATE_STATE_PENDING) &&
-        (state != BOOT_UPDATE_STATE_INSTALLING)) {
+        (state != BOOT_UPDATE_STATE_INSTALLING) &&
+        (state != BOOT_UPDATE_STATE_TESTING) &&
+        (state != BOOT_UPDATE_STATE_SUCCESS)) {
         return BOOT_UPDATE_ERR_STATE;
     }
 
@@ -175,7 +177,9 @@ boot_update_status_t boot_update_validate(
         return BOOT_UPDATE_ERR_RECORD_SIZE;
     }
     if ((record->state != BOOT_UPDATE_STATE_PENDING) &&
-        (record->state != BOOT_UPDATE_STATE_INSTALLING)) {
+        (record->state != BOOT_UPDATE_STATE_INSTALLING) &&
+        (record->state != BOOT_UPDATE_STATE_TESTING) &&
+        (record->state != BOOT_UPDATE_STATE_SUCCESS)) {
         return BOOT_UPDATE_ERR_STATE;
     }
     if (record->reserved != UINT32_MAX) {

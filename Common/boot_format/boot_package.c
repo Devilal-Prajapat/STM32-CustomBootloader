@@ -1,4 +1,5 @@
 #include "boot_package.h"
+#include "boot_sha256.h"
 
 #include <limits.h>
 #include <string.h>
@@ -146,6 +147,8 @@ boot_package_status_t boot_package_validate(const boot_package_reader_t *reader,
     uint32_t stored_header_crc;
     uint32_t stored_application_crc;
     uint32_t crc_state;
+    boot_sha256_ctx_t sha256_ctx;
+    uint8_t computed_payload_sha256[32];
     size_t package_size;
     size_t offset;
     size_t remaining;
@@ -183,6 +186,17 @@ boot_package_status_t boot_package_validate(const boot_package_reader_t *reader,
         boot_package_read_u32_le(header + BOOT_PACKAGE_APPLICATION_SIZE_OFFSET);
     parsed_identity.firmware_version =
         boot_package_read_u32_le(header + BOOT_PACKAGE_FIRMWARE_VERSION_OFFSET);
+    parsed_identity.security_counter =
+        boot_package_read_u32_le(header + BOOT_PACKAGE_SECURITY_COUNTER_OFFSET);
+    memcpy(parsed_identity.public_key_id,
+           header + BOOT_PACKAGE_PUBLIC_KEY_ID_OFFSET,
+           sizeof(parsed_identity.public_key_id));
+    memcpy(parsed_identity.payload_sha256,
+           header + BOOT_PACKAGE_PAYLOAD_SHA256_OFFSET,
+           sizeof(parsed_identity.payload_sha256));
+    memcpy(parsed_identity.signature,
+           header + BOOT_PACKAGE_SIGNATURE_OFFSET,
+           sizeof(parsed_identity.signature));
     stored_application_crc =
         boot_package_read_u32_le(header + BOOT_PACKAGE_APPLICATION_CRC_OFFSET);
     stored_header_crc =
@@ -225,6 +239,7 @@ boot_package_status_t boot_package_validate(const boot_package_reader_t *reader,
     }
 
     boot_package_crc32_init(&crc_state);
+    boot_sha256_init(&sha256_ctx);
     offset = BOOT_PACKAGE_HEADER_SIZE;
     remaining = parsed_identity.application_size;
     while (remaining != 0U) {
@@ -238,6 +253,7 @@ boot_package_status_t boot_package_validate(const boot_package_reader_t *reader,
         }
 
         boot_package_crc32_update(&crc_state, chunk, chunk_length);
+        boot_sha256_update(&sha256_ctx, chunk, chunk_length);
         offset += chunk_length;
         remaining -= chunk_length;
     }
@@ -245,6 +261,14 @@ boot_package_status_t boot_package_validate(const boot_package_reader_t *reader,
     parsed_identity.application_crc32 = boot_package_crc32_finalize(crc_state);
     if (parsed_identity.application_crc32 != stored_application_crc) {
         return BOOT_PACKAGE_ERR_APPLICATION_CRC;
+    }
+
+    /* Payload SHA-256 calculation */
+    boot_sha256_final(&sha256_ctx, computed_payload_sha256);
+    if (memcmp(computed_payload_sha256,
+               parsed_identity.payload_sha256,
+               sizeof(computed_payload_sha256)) != 0) {
+        return BOOT_PACKAGE_ERR_PAYLOAD_SHA256;
     }
 
     *identity = parsed_identity;
