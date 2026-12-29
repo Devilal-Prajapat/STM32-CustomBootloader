@@ -43,11 +43,6 @@ The STM32G070 implementation uses reusable code under `Common/` with STM32CubeID
 - Application handover to `0x08006200`.
 - Persistent update request and journal records.
 - Update states: `PENDING`, `INSTALLING`, `TESTING`, and `SUCCESS`.
-- Copy-based `Slot B -> Slot A` installation.
-- Post-copy Slot-A validation before changing the journal to `TESTING`.
-- Application confirmation support for `TESTING -> SUCCESS`.
-- Compact USART2 diagnostics at 115200 baud.
-- Signed package generation and UART upload tools.
 
 ### Flash Layout
 
@@ -81,16 +76,27 @@ The package signer and private signing key are kept outside the firmware source 
 ```text
 PENDING
   -> INSTALLING
-  -> copy Slot B to Slot A
-  -> validate Slot A
+  -> journal swap phase + current page index
+  -> backup one Slot-A page in Scratch
+  -> swap Slot-B page into Slot-A
+  -> preserve old Slot-A page in Slot-B
+  -> validate swapped Slot A
   -> TESTING
   -> application confirmation
-  -> SUCCESS
+  -> append SUCCESS
 ```
 
-An erased journal is treated as a neutral/clean state. A valid `SUCCESS` journal represents a confirmed update. Confirmation must not be reported as failure on later application resets.
+An erased Journal page is treated as a neutral/clean state. The normal Journal implementation should be append-only: a new 40-byte record is written to the next erased aligned slot instead of erasing and rewriting the page for every state transition. The latest valid record with a matching commit marker and CRC defines the active state. Once the page is full, erase it only after a known valid record is preserved in the first slot.
 
-The current implementation confirms a directly copied Slot-A image. It does not maintain a backup copy of the previous application, so it does not currently provide rollback to a previous Slot-A image.
+The 2 KB Journal page provides 51 complete 40-byte slots. It is therefore sufficient for normal update records and swap-progress checkpoints. One 2 KB Scratch page is sufficient because swapping is performed one 2 KB application page at a time.
+
+On reset or power loss:
+
+- `INSTALLING` resumes or restores the interrupted page swap using Scratch and the persisted page index.
+- `TESTING` means the application has not yet been confirmed, so the bootloader restores the old Slot-A pages from Slot B.
+- `SUCCESS` means the application was confirmed and the bootloader preserves the swapped image.
+
+Rollback is available because the old Slot-A page is saved before it is replaced and remains in Slot B until confirmation. This requires successful source/build and hardware reset-cycle verification before it is considered production-ready.
 
 ## Shared Repository Structure
 
@@ -116,18 +122,19 @@ Common/
 
 - Signed package parsing, CRC/SHA-256 validation, and P-256 verification are implemented.
 - Internal Slot-B staging and UART package upload are implemented.
-- Persistent `PENDING`, `INSTALLING`, `TESTING`, and `SUCCESS` states are implemented.
-- Slot-B to Slot-A installation and post-copy validation are implemented.
-- Application confirmation support is implemented in the application working project.
-- Confirmation cleanup and the final erased/SUCCESS state behavior require a confirmed reset-cycle verification before rollback behavior is claimed.
-- No actual Rollback/backup Slot A implementation exists.
+- Persistent `PENDING`, `INSTALLING`, `TESTING`, and `SUCCESS` states are defined.
+- Page-granular `Slot B <-> Slot A` swap and old-application backup code are under implementation.
+- Scratch and Journal page layouts provide restart-state data for one-page-at-a-time swapping.
+- The Journal should use append-only 40-byte slots; the erase-and-rewrite implementation requires power-fail verification or conversion before hardware rollout.
+- Application `TESTING -> SUCCESS` confirmation support is implemented in the application working project.
+- Rollback, interrupted-swap recovery, and reset/power-loss behavior require source/build and hardware reset-cycle verification.
 - No persistent anti-rollback security counter is currently implemented.
 - No encryption or persistent boot failure journal is currently implemented.
 
 ## Validation Status
 
-- Firmware source builds were verified with the GNU ARM toolchain managed by STM32CubeIDE.
-- Application Release build: text 15,576 bytes.
-- Bootloader Release build: text 16,996 bytes.
+- A pre-swap application Release build was verified: text 15,576 bytes.
+- A pre-swap bootloader Release build was verified: text 16,996 bytes.
 - Signed package generation and package verification have been exercised in the working projects.
-- Hardware validation remains separate from source/build validation and should be recorded for every Flash layout or update-state change.
+- Swap and append-only Journal implementation are under development.
+- Swap rollback and reset/power-loss behavior have not yet been hardware-validated.

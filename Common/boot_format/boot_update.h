@@ -11,12 +11,19 @@
 extern "C" {
 #endif
 
-#define BOOT_UPDATE_SIZE 40U
-#define BOOT_UPDATE_FORMAT_VERSION 1U
+#define BOOT_UPDATE_SIZE 48U
+#define BOOT_UPDATE_FORMAT_VERSION 2U
 #define BOOT_UPDATE_STATE_PENDING 1U
 #define BOOT_UPDATE_STATE_INSTALLING 2U
 #define BOOT_UPDATE_STATE_TESTING      3U
 #define BOOT_UPDATE_STATE_SUCCESS      4U
+#define BOOT_UPDATE_STATE_ROLLBACK     5U
+#define BOOT_UPDATE_STATE_FINALIZING   6U
+
+#define BOOT_UPDATE_SWAP_PHASE_MASK 0xFFFF0000UL
+#define BOOT_UPDATE_SWAP_PHASE_BACKUP 0x00010000UL
+#define BOOT_UPDATE_SWAP_PHASE_COMPLETE 0x00020000UL
+#define BOOT_UPDATE_SWAP_INDEX_MASK 0x0000FFFFUL
 
 #define BOOT_UPDATE_MAGIC_OFFSET 0U
 #define BOOT_UPDATE_FORMAT_OFFSET 4U
@@ -29,9 +36,14 @@ extern "C" {
 #define BOOT_UPDATE_RESERVED_OFFSET 28U
 #define BOOT_UPDATE_COMMIT_OFFSET 32U
 #define BOOT_UPDATE_COMMIT_SIZE 8U
+#define BOOT_UPDATE_SEQUENCE_OFFSET 40U
+#define BOOT_UPDATE_SECURITY_COUNTER_OFFSET 44U
 
 #define BOOT_UPDATE_MAGIC "BJNL"
 #define BOOT_UPDATE_COMMIT_MARKER "BJNLCMIT"
+
+#define BOOT_UPDATE_JOURNAL_PAGE_SIZE 2048U
+#define BOOT_UPDATE_JOURNAL_SLOT_COUNT (BOOT_UPDATE_JOURNAL_PAGE_SIZE / BOOT_UPDATE_SIZE)
 
 typedef enum {
     BOOT_UPDATE_OK = 0,
@@ -56,6 +68,8 @@ typedef struct {
     uint32_t application_crc32;
     uint32_t record_crc32;
     uint32_t reserved;
+    uint32_t sequence;
+    uint32_t security_counter;
 } boot_update_record_t;
 
 boot_update_status_t boot_update_create_pending(
@@ -82,6 +96,24 @@ boot_update_status_t boot_update_validate(
 bool boot_update_identity_matches(
     const boot_update_record_t *record,
     const boot_package_identity_t *identity);
+
+boot_update_status_t boot_update_find_latest(
+    boot_update_record_t *record,
+    const uint8_t *page,
+    size_t capacity,
+    size_t *slot_offset);
+
+boot_update_status_t boot_update_find_append_slot(
+    const uint8_t *page,
+    size_t capacity,
+    size_t *slot_offset);
+
+boot_update_status_t boot_update_advance_sequence(
+    boot_update_record_t *record);
+
+boot_update_status_t boot_update_set_sequence(
+    boot_update_record_t *record,
+    uint32_t sequence);
 
 #ifdef __cplusplus
 }
